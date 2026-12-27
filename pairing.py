@@ -85,7 +85,15 @@ def beacon(pin):
     return PREFIX + pin[:16].encode() + b" " + socket.gethostname().encode()[:64]
 
 
-def authorize_client(ws, saved, tag, show, path=CLIENT):
+def comparison(tls):
+    # Bind the confirmation shown on both screens to this handshake.
+    binding = tls.get_channel_binding("tls-unique")
+    if not binding:
+        raise ValueError("Missing TLS channel binding")
+    return short(hashlib.sha256(binding).hexdigest())
+
+
+def authorize_client(ws, saved, tag, show, active=lambda: True):
     # Compare the full TLS peer certificate before sending any saved credential.
     pin = hashlib.sha256(ws.socket.getpeercert(binary_form=True)).hexdigest()
     if tag and not pin.startswith(tag):
@@ -94,13 +102,21 @@ def authorize_client(ws, saved, tag, show, path=CLIENT):
     ws.send(token or "pair")
     reply = ws.recv(timeout=6)
     if reply == "approval":
-        show(short(pin))
-        reply = ws.recv(timeout=65)
+        show(comparison(ws.socket))
+        deadline = time.monotonic() + 65
+        while active() and time.monotonic() < deadline:
+            try:
+                reply = ws.recv(timeout=.2)
+                break
+            except TimeoutError:
+                continue
+        else:
+            raise ValueError("Pairing cancelled")
     if not isinstance(reply, str) or not reply.startswith("ready "):
         raise ValueError("Unexpected PC response")
     new = reply[6:]
     if new != "-":
-        save(path, json.dumps({"pin": pin, "token": new}).encode())
+        save(CLIENT, json.dumps({"pin": pin, "token": new}).encode())
     return pin
 
 
@@ -114,7 +130,7 @@ class Approval:
                 hashlib.sha256(auth.encode()).hexdigest(), digest):
             return "-"
         await ws.send("approval")
-        if not await self.request(short(self.pin), ws):
+        if not await self.request(comparison(ws.transport.get_extra_info("ssl_object")), ws):
             return None
         token = secrets.token_urlsafe(32)
         save(self.path, json.dumps({"digest": hashlib.sha256(token.encode()).hexdigest()}).encode())

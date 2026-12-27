@@ -20,6 +20,15 @@ jobs:
       - run: python -m unittest -v
       - run: python check_native.py
       - run: SDL_VIDEODRIVER=dummy python native.py --self-test
+      - name: Inspect home screen in test logs
+        run: |
+          python - <<'PY'
+          import base64, io
+          from PIL import Image
+          preview = io.BytesIO()
+          Image.open('Deck-U-home.png').resize((800,500)).quantize(64).save(preview, format='PNG')
+          print('HomePNG=' + base64.b64encode(preview.getvalue()).decode())
+          PY
       - run: python -m playwright install chromium
       - run: python smoke.py
   windows:
@@ -45,15 +54,26 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item upstream/vgamepad vgamepad -Recurse
+          python desktop.py --self-test
+          if ($LASTEXITCODE) { exit 1 }
           python -m PyInstaller --noconfirm --windowed --name Deck-U --collect-submodules websockets --add-binary "vgamepad/win/vigem/client/x64/ViGEmClient.dll:vgamepad/win/vigem/client/x64" desktop.py
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item upstream/LICENSE* dist/Deck-U/ -Force
           $p = Start-Process -FilePath .\dist\Deck-U\Deck-U.exe -ArgumentList '--self-test' -PassThru
-          if (-not $p.WaitForExit(45000) -or $p.ExitCode -ne 0) { throw 'Frozen application failed' }
+          if (-not $p.WaitForExit(45000) -or $p.ExitCode -ne 0) { if (Test-Path windows-error.log) { Get-Content windows-error.log }; throw 'Frozen application failed' }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" windows.iss
           if ($LASTEXITCODE) { exit 1 }
           $p = Start-Process -FilePath .\out\Deck-U-Windows-x64-Setup.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0 -or -not (Test-Path "$env:LOCALAPPDATA\Programs\Deck-U\Deck-U.exe")) { throw 'Installer test failed' }
+      - name: Verify optional driver publisher without installing the driver
+        shell: pwsh
+        run: |
+          $source = 'https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe'
+          Invoke-WebRequest -Uri $source -OutFile "$env:RUNNER_TEMP/ViGEmBus.exe"
+          Get-FileHash "$env:RUNNER_TEMP/ViGEmBus.exe" | Format-List
+          $sig = Get-AuthenticodeSignature "$env:RUNNER_TEMP/ViGEmBus.exe"
+          $sig.Status
+          $sig.SignerCertificate.Subject
       - uses: actions/upload-artifact@v4
         with:
           name: windows

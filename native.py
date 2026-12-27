@@ -28,7 +28,7 @@ names = "A B X Y LB RB LT RT View Menu LS RS Up Down Left Right".split()
 def network(target):
     global status, online, frame, session, approval
     ip, tag = target
-    # First use is verified by comparing the fingerprint on the PC and Deck.
+    # First use is verified by comparing the TLS confirmation on the PC and Deck.
     # On later connections authorize_client pins the full certificate.
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.check_hostname = False
@@ -47,7 +47,7 @@ def network(target):
                          ping_timeout=3, max_size=2097152) as ws:
                 if session is not target:
                     return
-                pin = pairing.authorize_client(ws, pairing.load(pairing.CLIENT), tag, show)
+                pin = pairing.authorize_client(ws, pairing.load(pairing.CLIENT), tag, show, lambda: session is target)
                 if session is not target:
                     return
                 tag = pin
@@ -134,6 +134,7 @@ def main():
     aim = live = was_ready = False
     previous = [0]*16
     selected = 0
+    highlighted = False
     active_ip = ""
     saved = pairing.load(pairing.CLIENT)
     test = "--self-test" in sys.argv
@@ -152,7 +153,7 @@ def main():
     def button(x,y,w,h,title,action,primary=False):
         r = pg.Rect(x,y,w,h)
         box(r,MINT if primary else EDGE,17)
-        if len(actions)==selected:
+        if len(actions)==selected and not online and highlighted:
             pg.draw.rect(ui,INK,r.inflate(8,8),2,border_radius=20)
         size = 37 if primary else 31
         while size>18 and font(size).size(title)[0]>w-24:
@@ -224,6 +225,7 @@ def main():
         if not online and actions:
             for idx,step in ((12,-1),(13,1),(14,-1),(15,1)):
                 if values[idx] and not previous[idx]:
+                    highlighted = True
                     selected = (selected+step)%len(actions)
             if values[0] and not previous[0]:
                 todo.append(actions[selected%len(actions)][1])

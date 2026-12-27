@@ -158,7 +158,11 @@ def main():
         root.after(80, update)
 
     if "--self-test" in sys.argv:
-        import vgamepad
+        # Importing vgamepad opens the kernel bus immediately. CI has no bus.
+        import ctypes
+        from pathlib import Path
+        client = Path(__file__).resolve().parent / "vgamepad/win/vigem/client/x64/ViGEmClient.dll"
+        ctypes.CDLL(str(client)).vigem_connect
         import mss
         from PIL import Image
         import tempfile
@@ -180,4 +184,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--self-test" in sys.argv:
+        try:
+            main()
+        except Exception:
+            import traceback
+            with open("windows-error.log", "w") as out:
+                traceback.print_exc(file=out)
+            sys.exit(1)
+    else:
+        main()

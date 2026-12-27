@@ -35,13 +35,19 @@ if errorlevel 1 goto failed
 if not exist "%VENV_PY%" goto failed
 
 :dependencies
-"%VENV_PY%" -m pip install websockets==16.0 mss==10.1.0 Pillow==12.2.0
+"%VENV_PY%" -m pip install websockets==16.0 mss==10.1.0 Pillow==12.2.0 cryptography==46.0.5
 if errorlevel 1 goto failed
-for %%A in (%*) do if /i "%%~A"=="--demo" goto launch
+for %%A in (%*) do if /i "%%~A"=="--demo" goto legacy
 "%VENV_PY%" -m pip install vgamepad==0.1.0
 if errorlevel 1 goto failed
 
-:launch
+if "%~1"=="" (
+    "%VENV_PY%" desktop.py
+    if errorlevel 1 goto failed
+    exit /b 0
+)
+echo Running legacy unencrypted display host for command-line options.
+:legacy
 "%VENV_PY%" host.py %*
 if errorlevel 1 goto failed
 exit /b 0
