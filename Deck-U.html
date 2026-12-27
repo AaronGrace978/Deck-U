@@ -1,0 +1,98 @@
+<!doctype html>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Deck-U</title>
+<style>
+*{box-sizing:border-box;touch-action:manipulation}
+body{margin:0;background:black;color:white;font:20px system-ui;display:grid;grid-template-rows:84px 1fr 94px;height:100dvh;user-select:none}
+header,footer,form{display:flex;align-items:center;gap:14px;padding:0 3vw}
+header{border-bottom:1px solid #222}
+strong{font:bold italic 32px system-ui;letter-spacing:-2px;margin-right:auto}
+em,small{color:#71fbd0}
+button,input{font:600 19px system-ui;color:white;border:1px solid #343942;background:#15171c;border-radius:16px;padding:16px 24px;min-width:68px}
+button{cursor:pointer}
+button:active,.on{background:#71fbd0;color:#002820}
+main{position:relative;overflow:hidden;display:grid;place-items:center}
+section{text-align:center}
+small{letter-spacing:4px;font-size:14px;font-weight:bold}
+h1{font-size:clamp(40px,6vw,90px);letter-spacing:-.055em;line-height:1;margin:22px}
+p,span{color:#a4acb7}
+form{justify-content:center;margin:40px auto}
+input{width:220px;user-select:text}
+footer{justify-content:center;border-top:1px solid #222}
+footer button:nth-child(3){margin-right:auto}
+#screen{position:absolute;max-width:100%;max-height:100%;cursor:crosshair}
+[hidden]{display:none!important}
+</style>
+<header><strong>DECK<em>-U</em></strong><span id="device"></span><em id="statusText">Offline</em><button id="leave" hidden>Disconnect</button><button id="full">⛶</button></header>
+<main>
+<section id="setup">
+<small>01 &nbsp; / &nbsp; WIRELESS CONTROLLER</small>
+<h1>Pair your <em>Deck.</em></h1>
+<p>Open Start.bat on your PC and enter the details below.</p>
+<form><input id="ip" required placeholder="PC address" aria-label="PC IPv4 address" pattern="[0-9.]+"><input required id="code" placeholder="Session code" autocomplete="off" aria-label="Session code"><button class="on">Connect →</button></form>
+</section>
+<section hidden id="pad"><small>CONTROLLER MODE</small><h1 id="activity">Ready</h1><p>Streaming off &nbsp; / &nbsp; Press a button to check input</p></section>
+<img id="screen" hidden alt="">
+</main>
+<footer hidden id="bar"><button class="on">Controller</button><button>Live view</button><button>Zoom ×3</button><button>View</button><button>Menu</button><button>X</button><button>A</button></footer>
+<script>
+const $=id=>document.getElementById(id), buttons=[...document.querySelectorAll('footer button')]
+let socket,active=false,mode='pad',point='50% 50%',url
+const held=new Map(),names='A B X Y LB RB LT RT View Menu LS RS Up Down Left Right'.split(' ')
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+$('leave').onclick=()=>socket.close()
+function select(i){
+ mode=['pad','live','zoom'][i]
+ buttons.slice(0,3).forEach((b,j)=>b.classList.toggle('on',i===j))
+ $('pad').hidden=!active||i!==0
+ $('screen').hidden=!active||i===0
+ $('screen').style.transformOrigin=point
+ $('screen').style.transform=i===2?'scale(3)':'none'
+ if(!i)$('screen').removeAttribute('src')
+}
+buttons.slice(0,3).forEach((b,i)=>b.onclick=()=>select(i))
+$('screen').onclick=e=>{
+ if(mode==='zoom')return select(1)
+ let r=e.target.getBoundingClientRect()
+ point=100*(e.clientX-r.left)/r.width+'% '+100*(e.clientY-r.top)/r.height+'%'
+ select(2)
+}
+buttons.slice(3).forEach((b,i)=>{
+ b.style.touchAction='none'
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.set(e.pointerId,[8,9,2,0][i]);send()}
+ b.onlostpointercapture=e=>{held.delete(e.pointerId);send()}
+})
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault()
+ if(socket&&socket.readyState!==3)return
+ const s=socket=new WebSocket('ws://'+$('ip').value+':8765')
+ $('statusText').textContent='Connecting…'
+ const timer=setTimeout(()=>{if(!active)s.close()},6000)
+ s.onopen=()=>s.send($('code').value.trim().toLowerCase())
+ s.onmessage=e=>{
+ if(typeof e.data==='string'){
+ $('statusText').textContent=e.data
+ if(!active){active=true;$('setup').hidden=true;$('leave').hidden=$('bar').hidden=false;select(0);send()}
+ }else if(mode!=='pad'){
+ if(url)URL.revokeObjectURL(url)
+ $('screen').src=url=URL.createObjectURL(e.data)
+ }}
+ s.onclose=e=>{
+ clearTimeout(timer);active=false;held.clear();select(0)
+ $('setup').hidden=false;$('leave').hidden=$('bar').hidden=true
+ $('statusText').textContent=e.reason||'Disconnected'
+ }
+}
+function send(){
+ const g=Array.from(navigator.getGamepads()).find(p=>p?.mapping==='standard')
+ $('device').textContent=g?'Gamepad detected':'Touch only · Press A to detect pad'
+ if(!active||socket.readyState!==1||socket.bufferedAmount>4096)return
+ const axes=Array.from({length:4},(_,i)=>g?.axes[i]||0)
+ const v=names.map((_,i)=>g?.buttons[i]?.value||0)
+ for(const i of held.values())v[i]=1
+ socket.send(JSON.stringify([axes,v,mode]))
+ $('activity').textContent=names.filter((_,i)=>v[i]>.2).join(' + ')|| (axes.some(x=>Math.abs(x)>.2)?'Stick active':'Ready')
+}
+setInterval(send,16)
+document.onvisibilitychange=()=>{if(document.hidden)socket?.close()}
+</script>
