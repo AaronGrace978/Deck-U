@@ -132,10 +132,24 @@ class Host:
         await ws.close(4003, reason)
 
 
+async def announce():
+    # Only advertise the name. Never broadcast the pairing secret.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        message = b"Deck-U/1 " + socket.gethostname().encode()[:60]
+        while True:
+            try:
+                sock.sendto(message, ("255.255.255.255", 8766))
+            except OSError:
+                pass  # Manual address entry still works.
+            await asyncio.sleep(2)
+
+
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="Skip virtual gamepad")
     parser.add_argument("--monitor", type=int, default=1, help="Capture display, starting at 1")
+    parser.add_argument("--no-discovery", action="store_true")
     args = parser.parse_args()
     if args.monitor < 1:
         parser.error("Monitor number must be positive")
@@ -144,7 +158,10 @@ async def main():
                      max_size=2048, compression=None):
         print("Deck-U | PC addresses:", socket.gethostbyname_ex(socket.gethostname())[2],
               "| Code:", host.key, "| Display:", host.monitor, flush=True)
-        await asyncio.Future()
+        if args.no_discovery:
+            await asyncio.Future()
+        else:
+            await announce()
 
 
 if __name__ == "__main__":

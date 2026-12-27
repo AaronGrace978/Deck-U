@@ -1,4 +1,6 @@
 # Deck-U
+**New [SteamOS native preview and separate installers](Native-Setup.md)** — Use this path for SDL controls and automatic PC discovery. The browser setup below is still available.
+
 
 Use your Steam Deck OLED as a wireless controller and touch display while a Windows PC runs your Steam game. The SteamOS client is a fullscreen browser app designed for the Deck's 1280×800 screen. Steam Input supplies the controls and Windows sees a virtual Xbox 360 controller.
 
