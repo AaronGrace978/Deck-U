@@ -56,7 +56,9 @@ def capture(monitor):
 
 
 class Host:
-    def __init__(self, demo=False, monitor=1):
+    def __init__(self, demo=False, monitor=1, approval=None, event=lambda msg: None):
+        self.approval = approval
+        self.event = event
         self.key = secrets.token_hex(5)
         self.demo = demo
         self.monitor = monitor
@@ -91,27 +93,46 @@ class Host:
             auth = await asyncio.wait_for(ws.recv(), 5)
         except (ConnectionClosed, TimeoutError):
             return
-        if auth != self.key or self.busy:
+        if self.busy or (self.approval is None and auth != self.key):
             await ws.close(4001, "Check code or disconnect other Deck")
             return
 
         self.busy = True
         task = None
+        found = False
         try:
+            if self.approval:
+                token = await self.approval.verify(ws, auth)
+                if not token:
+                    await ws.close(4001, "Pairing cancelled")
+                    return
             # Keep the same XInput device across Wi-Fi drops and re-pairing.
             if not self.demo and self.pad is None:
                 try:
                     import vgamepad
                     self.pad = vgamepad.VX360Gamepad()
                 except Exception as error:
+                    self.event("Driver unavailable")
                     print("Gamepad error:", error)
                     await ws.close(4002, "Check ViGEmBus on PC")
                     return
-            await ws.send("Test only" if self.demo else "Connected")
+            if self.approval:
+                await ws.send("ready " + token)
+                self.event("Deck connected")
+            else:
+                await ws.send("Test only" if self.demo else "Connected")
             task = asyncio.create_task(self.stream(ws))
             while True:
                 raw = await asyncio.wait_for(ws.recv(), 0.6)
-                self.mode = apply(self.pad, json.loads(raw))
+                state = json.loads(raw)
+                if self.approval:
+                    if not isinstance(state, list) or len(state) != 4 or type(state[-1]) is not bool:
+                        raise ValueError("Missing controller state")
+                    attached = state.pop()
+                self.mode = apply(self.pad, state)
+                if self.approval and attached != found and self.pad is not None:
+                    found = attached
+                    self.event("Steam Deck Controller found" if found else "Controller detached")
         except ConnectionClosed:
             return
         except TimeoutError:
@@ -124,6 +145,8 @@ class Host:
                 task.cancel()
             # Neutralize before any potentially slow network cleanup.
             self.busy = False
+            if self.approval and task:
+                self.event("Disconnected")
             if self.pad is not None:
                 self.pad.reset()
                 self.pad.update()
@@ -132,11 +155,11 @@ class Host:
         await ws.close(4003, reason)
 
 
-async def announce():
+async def announce(message=None):
     # Only advertise the name. Never broadcast the pairing secret.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-        message = b"Deck-U/1 " + socket.gethostname().encode()[:60]
+        message = message or b"Deck-U/1 " + socket.gethostname().encode()[:60]
         while True:
             try:
                 sock.sendto(message, ("255.255.255.255", 8766))

@@ -16,8 +16,74 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install websockets==16.0 pygame-ce==2.5.6 Pillow==12.2.0 playwright
+      - run: python -m pip install websockets==16.0 pygame-ce==2.5.6 cryptography==46.0.5 Pillow==12.2.0 playwright
       - run: python -m unittest -v
       - run: python check_native.py
+      - run: SDL_VIDEODRIVER=dummy python native.py --self-test
       - run: python -m playwright install chromium
       - run: python smoke.py
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Use a pinned source checkout. The upstream setup.py tries to install
+      # a kernel driver, which must not happen on a build machine.
+      - uses: actions/checkout@v4
+        with:
+          repository: yannbouteiller/vgamepad
+          ref: 60bfb9012d7d87df6eb56844bda15626f60a04b1
+          path: upstream
+          persist-credentials: false
+      - run: python -m pip install pyinstaller==6.16.0 cryptography==46.0.5 websockets==16.0 mss==10.1.0 Pillow==12.2.0
+      - name: Bundle Windows host
+        shell: pwsh
+        run: |
+          Copy-Item upstream/vgamepad vgamepad -Recurse
+          python -m PyInstaller --noconfirm --windowed --name Deck-U --collect-submodules websockets --add-binary "vgamepad/win/vigem/client/x64/ViGEmClient.dll:vgamepad/win/vigem/client/x64" desktop.py
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item upstream/LICENSE* dist/Deck-U/ -Force
+          $p = Start-Process -FilePath .\dist\Deck-U\Deck-U.exe -ArgumentList '--self-test' -PassThru
+          if (-not $p.WaitForExit(45000) -or $p.ExitCode -ne 0) { throw 'Frozen application failed' }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" windows.iss
+          if ($LASTEXITCODE) { exit 1 }
+          $p = Start-Process -FilePath .\out\Deck-U-Windows-x64-Setup.exe -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$env:LOCALAPPDATA\Programs\Deck-U\Deck-U.exe")) { throw 'Installer test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*.exe
+          if-no-files-found: error
+  steamos:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller==6.16.0 pygame-ce==2.5.6 websockets==16.0
+      - name: Build and launch installed client
+        run: |
+          python -m PyInstaller --onefile --name Deck-U --collect-all pygame --collect-submodules websockets --exclude-module cryptography native.py
+          mkdir -p "Deck-U SteamOS"
+          cp dist/Deck-U deck-u.svg Native-Setup.md "Deck-U SteamOS/"
+          install -m755 install-steamos.sh "Deck-U SteamOS/Install Deck-U"
+          tar czf Deck-U-SteamOS-x64.tar.gz "Deck-U SteamOS"
+          export HOME="$RUNNER_TEMP/deck"
+          "Deck-U SteamOS/Install Deck-U" --install-only
+          SDL_VIDEODRIVER=dummy "$HOME/.local/share/deck-u-native/Deck-U" --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: steamos
+          path: |
+            Deck-U-SteamOS-x64.tar.gz
+            Deck-U-home.png
+          if-no-files-found: error
