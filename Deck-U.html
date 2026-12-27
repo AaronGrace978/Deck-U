@@ -1,98 +1,277 @@
 <!doctype html>
-<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Deck-U</title>
 <style>
 *{box-sizing:border-box;touch-action:manipulation}
-body{margin:0;background:black;color:white;font:20px system-ui;display:grid;grid-template-rows:84px 1fr 94px;height:100dvh;user-select:none}
-header,footer,form{display:flex;align-items:center;gap:14px;padding:0 3vw}
-header{border-bottom:1px solid #222}
+:root{color-scheme:dark;--mint:#71fbd0;--line:#2a3137;--dim:#a4acb7}
+body{margin:0;background:#000;color:white;font:19px system-ui;display:grid;grid-template-rows:84px minmax(0,1fr) auto;height:100dvh;user-select:none}
+header,footer,form,.row{display:flex;align-items:center;gap:14px}
+header,footer{padding:0 3vw}
+header{border-bottom:1px solid var(--line)}
 strong{font:bold italic 32px system-ui;letter-spacing:-2px;margin-right:auto}
-em,small{color:#71fbd0}
-button,input{font:600 19px system-ui;color:white;border:1px solid #343942;background:#15171c;border-radius:16px;padding:16px 24px;min-width:68px}
-button{cursor:pointer}
-button:active,.on{background:#71fbd0;color:#002820}
+em,small,output{color:var(--mint)}
+em{font-style:normal}
+strong em{font-style:italic}
+button,input,select{font:600 19px system-ui;color:white;border:1px solid #343942;background:#15171c;border-radius:16px;padding:16px 22px;min-width:68px}
+button,select{cursor:pointer}
+button:active,.on{background:var(--mint);color:#002820}
+button:disabled{opacity:.5}
 main{position:relative;overflow:hidden;display:grid;place-items:center}
 section{text-align:center}
-small{letter-spacing:4px;font-size:14px;font-weight:bold}
+small{letter-spacing:3px;font-size:14px;font-weight:bold}
 h1{font-size:clamp(40px,6vw,90px);letter-spacing:-.055em;line-height:1;margin:22px}
-p,span{color:#a4acb7}
-form{justify-content:center;margin:40px auto}
-input{width:220px;user-select:text}
-footer{justify-content:center;border-top:1px solid #222}
+p,span{color:var(--dim)}
+form{justify-content:center;margin:36px auto}
+form input{width:225px;user-select:text}
+footer{height:94px;justify-content:center;border-top:1px solid var(--line)}
 footer button:nth-child(3){margin-right:auto}
+footer button:nth-child(n+4){width:104px;touch-action:none}
 #screen{position:absolute;max-width:100%;max-height:100%;cursor:crosshair}
+#activity{font-size:clamp(32px,4vw,60px);max-width:90vw;overflow-wrap:anywhere}
+#pad p{margin:12px}
+#controls{background:#0e1216;border:1px solid var(--line);border-radius:26px;width:min(92vw,920px);padding:26px 36px;color:white}
+dialog::backdrop{background:#000d}
+h2{margin:0 auto 0 0;font-size:30px;letter-spacing:-1px}
+#tester{display:grid;grid-template-columns:150px 1fr 150px;gap:26px;align-items:center;margin:24px 0;text-align:center}
+.stick{height:120px;width:120px;margin:0 auto 12px;position:relative;border-radius:50%;border:1px solid #53616c;background:linear-gradient(transparent 49%,var(--line) 50%,transparent 51%),linear-gradient(90deg,transparent 49%,var(--line) 50%,transparent 51%),#050709}
+.stick i{width:24px;height:24px;position:absolute;top:calc(50% - 12px);left:calc(50% - 12px);border-radius:50%;background:var(--mint)}
+meter{width:108px;accent-color:var(--mint);height:24px;vertical-align:middle}
+#keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#keys b{font-size:16px;padding:8px;border-radius:9px;border:1px solid var(--line)}
+#bindings{margin:12px 0 18px}
+select{flex:1}
+#dead{flex:1;accent-color:var(--mint);height:48px}
+output{width:56px}
+#hint{margin:8px 0 0;font-size:16px}
+@media(max-width:1080px){
+  header,footer{gap:8px;padding:0 12px;font-size:16px}
+  button,select{padding:14px}
+  footer button:nth-child(n+4){width:84px}
+  #tester{gap:10px}
+}
 [hidden]{display:none!important}
 </style>
-<header><strong>DECK<em>-U</em></strong><span id="device"></span><em id="statusText">Offline</em><button id="leave" hidden>Disconnect</button><button id="full">⛶</button></header>
+<header>
+  <strong>DECK<em>-U</em></strong>
+  <span id="device"></span><em id="statusText">Offline</em>
+  <button id="test">Controls</button>
+  <button id="leave" hidden>Disconnect</button>
+  <button id="full" aria-label="Toggle fullscreen">⛶</button>
+</header>
 <main>
-<section id="setup">
-<small>01 &nbsp; / &nbsp; WIRELESS CONTROLLER</small>
-<h1>Pair your <em>Deck.</em></h1>
-<p>Open Start.bat on your PC and enter the details below.</p>
-<form><input id="ip" required placeholder="PC address" aria-label="PC IPv4 address" pattern="[0-9.]+"><input required id="code" placeholder="Session code" autocomplete="off" aria-label="Session code"><button class="on">Connect →</button></form>
-</section>
-<section hidden id="pad"><small>CONTROLLER MODE</small><h1 id="activity">Ready</h1><p>Streaming off &nbsp; / &nbsp; Press a button to check input</p></section>
-<img id="screen" hidden alt="">
+  <section id="setup">
+    <small>STEAM DECK &nbsp; / &nbsp; WIRELESS CONTROLLER</small>
+    <h1>Pair your <em>Deck.</em></h1>
+    <p>Open Start.bat on your Windows PC and enter the details below.</p>
+    <form>
+      <input id="ip" required placeholder="PC address" aria-label="PC IPv4 address" pattern="[0-9.]+">
+      <input id="code" required placeholder="Session code" autocomplete="off" aria-label="Session code" spellcheck="false">
+      <button class="on" id="pair">Connect →</button>
+    </form>
+    <span>Open Controls to test your sticks and buttons before pairing.</span>
+  </section>
+  <section hidden id="pad">
+    <small>CONTROLLER MODE</small>
+    <h1 id="activity">Ready</h1>
+    <p>Streaming off &nbsp; / &nbsp; Press a button to check input</p>
+  </section>
+  <img id="screen" hidden alt="PC display" draggable="false">
 </main>
-<footer hidden id="bar"><button class="on">Controller</button><button>Live view</button><button>Zoom ×3</button><button>View</button><button>Menu</button><button>X</button><button>A</button></footer>
+<footer hidden id="bar">
+  <button class="on">Controller</button><button>Live view</button><button>Zoom ×3</button>
+  <button></button><button></button><button></button><button></button>
+</footer>
+<dialog id="controls">
+  <div class="row"><h2>Test controls</h2><button id="reset">Defaults</button><button class="on" id="done">Done</button></div>
+  <p id="hint"></p>
+  <div id="tester">
+    <div><div class="stick"><i id="ls"></i></div>LT <meter id="lt" aria-label="Left trigger"></meter></div>
+    <div id="keys"></div>
+    <div><div class="stick"><i id="rs"></i></div>RT <meter id="rt" aria-label="Right trigger"></meter></div>
+  </div>
+  <div class="row">
+    <label for="dead">Stick dead zone</label>
+    <input type="range" min="0" max="30" id="dead"><output id="amount" for="dead"></output>
+  </div>
+  <small>TOUCH BUTTONS &nbsp; / &nbsp; LEFT TO RIGHT</small>
+  <div id="bindings" class="row"></div>
+</dialog>
 <script>
-const $=id=>document.getElementById(id), buttons=[...document.querySelectorAll('footer button')]
-let socket,active=false,mode='pad',point='50% 50%',url
-const held=new Map(),names='A B X Y LB RB LT RT View Menu LS RS Up Down Left Right'.split(' ')
-$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-$('leave').onclick=()=>socket.close()
-function select(i){
- mode=['pad','live','zoom'][i]
- buttons.slice(0,3).forEach((b,j)=>b.classList.toggle('on',i===j))
- $('pad').hidden=!active||i!==0
- $('screen').hidden=!active||i===0
- $('screen').style.transformOrigin=point
- $('screen').style.transform=i===2?'scale(3)':'none'
- if(!i)$('screen').removeAttribute('src')
+'use strict'
+const $ = id => document.getElementById(id)
+const buttons = [...document.querySelectorAll('footer button')]
+const touch = buttons.slice(3)
+const names = 'A B X Y LB RB LT RT View Menu LS RS Up Down Left Right'.split(' ')
+const held = new Map()
+const defaults = {dead: 0, bindings: [8,9,2,0]}
+let socket, active = false, mode = 'pad', point = '50% 50%', url, settings
+
+// Steam Input may already apply a dead zone. Leave the default signal untouched.
+function stick(x,y) {
+  const zone = settings.dead / 100
+  if (!zone) return [x,y]
+  const length = Math.hypot(x,y)
+  if (length <= zone) return [0,0]
+  const scale = Math.min(1,(length-zone)/(1-zone))/length
+  return [x*scale,y*scale]
+}
+
+const keys = names.map(name => {
+  const key = document.createElement('b')
+  key.textContent = name
+  $('keys').append(key)
+  return key
+})
+const bindings = touch.map((button,i) => {
+  const select = document.createElement('select')
+  select.setAttribute('aria-label','Touch button '+(i+1))
+  names.forEach((name,j) => select.add(new Option(name,j)))
+  select.onchange = () => {
+    settings.bindings[i] = Number(select.value)
+    button.textContent = names[settings.bindings[i]]
+  }
+  $('bindings').append(select)
+  return select
+})
+function configure(value) {
+  settings = structuredClone(value)
+  $('dead').value = settings.dead
+  $('amount').value = settings.dead+'%'
+  bindings.forEach((select,i) => {
+    select.value = settings.bindings[i]
+    touch[i].textContent = names[settings.bindings[i]]
+  })
+}
+configure(defaults)
+try {
+  const saved = JSON.parse(localStorage.getItem('deck-u-controls'))
+  if (Number.isInteger(saved?.dead) && saved.dead>=0 && saved.dead<=30 &&
+      Array.isArray(saved.bindings) && saved.bindings.length===4 &&
+      saved.bindings.every(i=>Number.isInteger(i) && i>=0 && i<names.length)) configure(saved)
+} catch {} // Local file storage may be disabled.
+$('dead').oninput = e => {
+  settings.dead = Number(e.target.value)
+  $('amount').value = settings.dead+'%'
+}
+$('test').onclick = () => {
+  held.clear()
+  $('controls').showModal()
+  send()
+}
+$('reset').onclick = () => configure(defaults)
+$('done').onclick = () => $('controls').close()
+$('controls').onclose = () => {
+  try { localStorage.setItem('deck-u-controls',JSON.stringify(settings)) } catch {}
+}
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+$('leave').onclick = () => socket.close()
+
+function clearFrame() {
+  $('screen').removeAttribute('src')
+  if (url) URL.revokeObjectURL(url)
+  url = null
+}
+function select(i) {
+  mode = ['pad','live','zoom'][i]
+  buttons.slice(0,3).forEach((b,j)=>b.classList.toggle('on',i===j))
+  $('pad').hidden = !active || i!==0
+  $('screen').hidden = !active || i===0
+  $('screen').style.transformOrigin = point
+  $('screen').style.transform = i===2 ? 'scale(3)' : 'none'
+  if (!i) clearFrame()
 }
 buttons.slice(0,3).forEach((b,i)=>b.onclick=()=>select(i))
-$('screen').onclick=e=>{
- if(mode==='zoom')return select(1)
- let r=e.target.getBoundingClientRect()
- point=100*(e.clientX-r.left)/r.width+'% '+100*(e.clientY-r.top)/r.height+'%'
- select(2)
+$('screen').onclick = e => {
+  if (mode==='zoom') return select(1)
+  const r = e.target.getBoundingClientRect()
+  point = 100*(e.clientX-r.left)/r.width+'% '+100*(e.clientY-r.top)/r.height+'%'
+  select(2)
 }
-buttons.slice(3).forEach((b,i)=>{
- b.style.touchAction='none'
- b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);held.set(e.pointerId,[8,9,2,0][i]);send()}
- b.onlostpointercapture=e=>{held.delete(e.pointerId);send()}
+touch.forEach((b,i) => {
+  b.oncontextmenu = e => e.preventDefault()
+  b.onpointerdown = e => {
+    b.setPointerCapture(e.pointerId)
+    held.set(e.pointerId,settings.bindings[i])
+    send()
+  }
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = e => {
+    if (held.delete(e.pointerId)) send()
+  }
 })
-document.querySelector('form').onsubmit=e=>{
- e.preventDefault()
- if(socket&&socket.readyState!==3)return
- const s=socket=new WebSocket('ws://'+$('ip').value+':8765')
- $('statusText').textContent='Connecting…'
- const timer=setTimeout(()=>{if(!active)s.close()},6000)
- s.onopen=()=>s.send($('code').value.trim().toLowerCase())
- s.onmessage=e=>{
- if(typeof e.data==='string'){
- $('statusText').textContent=e.data
- if(!active){active=true;$('setup').hidden=true;$('leave').hidden=$('bar').hidden=false;select(0);send()}
- }else if(mode!=='pad'){
- if(url)URL.revokeObjectURL(url)
- $('screen').src=url=URL.createObjectURL(e.data)
- }}
- s.onclose=e=>{
- clearTimeout(timer);active=false;held.clear();select(0)
- $('setup').hidden=false;$('leave').hidden=$('bar').hidden=true
- $('statusText').textContent=e.reason||'Disconnected'
- }
+window.onblur = () => { held.clear(); send() }
+document.onvisibilitychange = () => { if (document.hidden) socket?.close() }
+
+document.querySelector('form').onsubmit = e => {
+  e.preventDefault()
+  if ($('pair').disabled) return
+  const ip = $('ip').value.trim().split('.')
+  if (ip.length!==4 || ip.some(n=>!/^\d{1,3}$/.test(n) || Number(n)>255)) {
+    $('statusText').textContent = 'Invalid IPv4 address'
+    return
+  }
+  const s = socket = new WebSocket('ws://'+ip.map(Number).join('.')+':8765')
+  $('pair').disabled = true
+  $('statusText').textContent = 'Connecting…'
+  const timer = setTimeout(()=>{if (!active) s.close()},6000)
+  s.onopen = () => s.send($('code').value.trim().toLowerCase())
+  s.onmessage = e => {
+    if (typeof e.data==='string') {
+      $('statusText').textContent = e.data
+      if (e.data==='Capture unavailable') clearFrame()
+      if (!active) {
+        clearTimeout(timer)
+        active = true
+        $('setup').hidden = true
+        $('leave').hidden = $('bar').hidden = false
+        select(0)
+        send()
+      }
+    } else if (mode!=='pad' && !$('controls').open) {
+      if (url) URL.revokeObjectURL(url)
+      $('screen').src = url = URL.createObjectURL(e.data)
+    }
+  }
+  s.onclose = e => {
+    clearTimeout(timer)
+    active = false
+    held.clear()
+    select(0)
+    $('pair').disabled = $('setup').hidden = false
+    $('leave').hidden = $('bar').hidden = true
+    $('statusText').textContent = e.reason || (e.code===1006?'PC unreachable':'Disconnected')
+  }
 }
-function send(){
- const g=Array.from(navigator.getGamepads()).find(p=>p?.mapping==='standard')
- $('device').textContent=g?'Gamepad detected':'Touch only · Press A to detect pad'
- if(!active||socket.readyState!==1||socket.bufferedAmount>4096)return
- const axes=Array.from({length:4},(_,i)=>g?.axes[i]||0)
- const v=names.map((_,i)=>g?.buttons[i]?.value||0)
- for(const i of held.values())v[i]=1
- socket.send(JSON.stringify([axes,v,mode]))
- $('activity').textContent=names.filter((_,i)=>v[i]>.2).join(' + ')|| (axes.some(x=>Math.abs(x)>.2)?'Stick active':'Ready')
+function label(id,text) {
+  if ($(id).textContent!==text) $(id).textContent = text
+}
+function send() {
+  const g = Array.from(navigator.getGamepads?.() || []).find(p=>p?.mapping==='standard')
+  label('device',g?'Gamepad detected':'Touch only · Press A')
+  const testing = $('controls').open
+  if (!testing && !active) return
+  const raw = Array.from({length:4},(_,i)=>g?.axes[i] || 0)
+  const axes = [...stick(raw[0],raw[1]),...stick(raw[2],raw[3])]
+  const v = names.map((_,i)=>g?.buttons[i]?.value || 0)
+  for (const i of held.values()) v[i] = 1
+  if (testing) {
+    label('hint',g?'Input stays on the Deck while testing. Release controls before closing.':
+      'Press A to detect your Deck. Choose the Gamepad layout in Steam Input.')
+    keys.forEach((key,i)=>key.classList.toggle('on',v[i]>.2))
+    for (const [i,id] of [[0,'ls'],[2,'rs']]) {
+      $(id).style.transform = 'translate('+axes[i]*47+'px,'+axes[i+1]*47+'px)'
+    }
+    $('lt').value = v[6]
+    $('rt').value = v[7]
+    axes.fill(0)
+    v.fill(0)
+  }
+  if (!active || socket.readyState!==1 || socket.bufferedAmount>4096) return
+  socket.send(JSON.stringify([axes,v,testing?'pad':mode]))
+  if (mode==='pad') label('activity',names.filter((_,i)=>v[i]>.2).join(' + ') ||
+    (axes.some(x=>Math.abs(x)>.2)?'Stick active':'Ready'))
 }
 setInterval(send,16)
-document.onvisibilitychange=()=>{if(document.hidden)socket?.close()}
 </script>
+</html>

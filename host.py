@@ -1,90 +1,154 @@
-import asyncio, json, math, secrets, socket, sys
+"""Deck-U controller and screen host for Windows."""
+import argparse
+import asyncio
+import json
+import secrets
+import socket
+from io import BytesIO
+
 from websockets.asyncio.server import serve
 from websockets.exceptions import ConnectionClosed
 
-demo = '--demo' in sys.argv
-key = secrets.token_hex(5)
-busy = False
-buttons = [4096,8192,16384,32768,256,512,0,0,32,16,64,128,1,2,4,8]
+# Standard Gamepad API order. Triggers are separate analog values in XInput.
+BUTTONS = (
+    0x1000, 0x2000, 0x4000, 0x8000,  # A, B, X, Y
+    0x0100, 0x0200, 0, 0,            # LB, RB, LT, RT
+    0x0020, 0x0010, 0x0040, 0x0080,  # View, Menu, LS, RS
+    1, 2, 4, 8,                      # D-pad
+)
+
 
 def apply(pad, state):
+    if not isinstance(state, list) or len(state) != 3:
+        raise ValueError("Invalid packet")
     axes, values, mode = state
-    if len(axes)!=4 or len(values)!=16 or mode not in ('pad','live','zoom'):
-        raise ValueError()
-    if not all(type(x) in (float,int) and math.isfinite(x) and abs(x)<=1 for x in axes+values):
-        raise ValueError()
-    if pad:
+    for data, count, minimum in ((axes, 4, -1), (values, 16, 0)):
+        if not isinstance(data, list) or len(data) != count or not all(
+            type(x) in (float, int) and minimum <= x <= 1 for x in data
+        ):
+            raise ValueError("Invalid controls")
+    if mode not in ("pad", "live", "zoom"):
+        raise ValueError("Invalid mode")
+    if pad is not None:
         pad.reset()
-        for mask,v in zip(buttons,values):
-            if mask and v>.5:
+        for mask, value in zip(BUTTONS, values):
+            if mask and value > 0.5:
                 pad.press_button(button=mask)
-        pad.left_trigger_float(max(0.,values[6]))
-        pad.right_trigger_float(max(0.,values[7]))
-        pad.left_joystick_float(axes[0],-axes[1])
-        pad.right_joystick_float(axes[2],-axes[3])
+        pad.left_trigger_float(values[6])
+        pad.right_trigger_float(values[7])
+        pad.left_joystick_float(axes[0], -axes[1])
+        pad.right_joystick_float(axes[2], -axes[3])
         pad.update()
     return mode
 
-def capture():
+
+def capture(monitor):
     import mss
     from PIL import Image
-    from io import BytesIO
-    with mss.mss() as screen:
-        frame=screen.grab(screen.monitors[1])
-        img=Image.frombytes('RGB',frame.size,frame.bgra,'raw','BGRX')
-        img.thumbnail((1280,800))
-        out=BytesIO()
-        img.save(out,'JPEG',quality=72)
-        return out.getvalue()
 
-async def connect(ws):
-    global busy
-    try:
-        auth=await asyncio.wait_for(ws.recv(),5)
-    except (ConnectionClosed,TimeoutError):
-        return
-    if busy or auth!=key:
-        await ws.close(4001,'Check code or disconnect other Deck')
-        return
-    busy=True
-    pad=None
-    mode='pad'
-    async def stream():
+    with mss.mss() as screen:
+        frame = screen.grab(screen.monitors[monitor])
+        img = Image.frombytes("RGB", frame.size, frame.bgra, "raw", "BGRX")
+    img.thumbnail((1280, 800))
+    out = BytesIO()
+    img.save(out, "JPEG", quality=72)
+    return out.getvalue()
+
+
+class Host:
+    def __init__(self, demo=False, monitor=1):
+        self.key = secrets.token_hex(5)
+        self.demo = demo
+        self.monitor = monitor
+        self.pad = None
+        self.busy = False
+        self.mode = "pad"
+
+    async def stream(self, ws):
+        failed = False
         while True:
-            if mode!='pad':
+            await asyncio.sleep(0.083)
+            if self.mode == "pad":
+                failed = False
+                continue
+            try:
+                frame = await asyncio.to_thread(capture, self.monitor)
+            except Exception as error:
+                if not failed and self.mode != "pad":
+                    print("Capture error:", error)
+                    await ws.send("Capture unavailable")
+                    failed = True
+                await asyncio.sleep(1)
+                continue
+            if self.mode != "pad":
+                if failed:
+                    await ws.send("Test only" if self.demo else "Connected")
+                    failed = False
+                await ws.send(frame)
+
+    async def connect(self, ws):
+        try:
+            auth = await asyncio.wait_for(ws.recv(), 5)
+        except (ConnectionClosed, TimeoutError):
+            return
+        if auth != self.key or self.busy:
+            await ws.close(4001, "Check code or disconnect other Deck")
+            return
+
+        self.busy = True
+        task = None
+        try:
+            # Keep the same XInput device across Wi-Fi drops and re-pairing.
+            if not self.demo and self.pad is None:
                 try:
-                    frame=await asyncio.to_thread(capture)
-                except Exception:
-                    await ws.send('Capture unavailable')
-                    await asyncio.sleep(2)
-                    continue
-                if mode!='pad':
-                    await ws.send(frame)
-            await asyncio.sleep(.083)
-    task=None
-    try:
-        if not demo:
-            import vgamepad
-            pad=vgamepad.VX360Gamepad()
-        await ws.send('Test only' if demo else 'Connected')
-        task=asyncio.create_task(stream())
-        while True:
-            raw=await asyncio.wait_for(ws.recv(),.6)
-            mode=apply(pad,json.loads(raw))
-    except (ConnectionClosed,TimeoutError,ValueError,TypeError,OverflowError):
-        pass
-    finally:
-        if task:
-            task.cancel()
-        busy=False
-        if pad:
-            pad.reset()
-            pad.update()
+                    import vgamepad
+                    self.pad = vgamepad.VX360Gamepad()
+                except Exception as error:
+                    print("Gamepad error:", error)
+                    await ws.close(4002, "Check ViGEmBus on PC")
+                    return
+            await ws.send("Test only" if self.demo else "Connected")
+            task = asyncio.create_task(self.stream(ws))
+            while True:
+                raw = await asyncio.wait_for(ws.recv(), 0.6)
+                self.mode = apply(self.pad, json.loads(raw))
+        except ConnectionClosed:
+            return
+        except TimeoutError:
+            reason = "Input timed out"
+        except (ValueError, RecursionError):
+            reason = "Invalid input"
+        finally:
+            self.mode = "pad"
+            if task:
+                task.cancel()
+            # Neutralize before any potentially slow network cleanup.
+            self.busy = False
+            if self.pad is not None:
+                self.pad.reset()
+                self.pad.update()
+            if task:
+                await asyncio.gather(task, return_exceptions=True)
+        await ws.close(4003, reason)
+
 
 async def main():
-    async with serve(connect,'0.0.0.0',8765,origins=['null'],max_size=2048,compression=None):
-        print('Deck-U | PC addresses:',socket.gethostbyname_ex(socket.gethostname())[2], '| Code:',key,flush=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--demo", action="store_true", help="Skip virtual gamepad")
+    parser.add_argument("--monitor", type=int, default=1, help="Capture display, starting at 1")
+    args = parser.parse_args()
+    if args.monitor < 1:
+        parser.error("Monitor number must be positive")
+    host = Host(args.demo, args.monitor)
+    async with serve(host.connect, "0.0.0.0", 8765, origins=["null"],
+                     max_size=2048, compression=None):
+        print("Deck-U | PC addresses:", socket.gethostbyname_ex(socket.gethostname())[2],
+              "| Code:", host.key, "| Display:", host.monitor, flush=True)
         await asyncio.Future()
 
-if __name__=='__main__':
-    asyncio.run(main())
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass
