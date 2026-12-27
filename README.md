@@ -21,8 +21,8 @@ The installer copies the HTML and icon to `~/.local/share/deck-u` and writes `~/
 
 ## Windows PC
 
-1. Install 64-bit Python 3.12 including the Python launcher. Controller mode requires the retired [ViGEmBus driver](https://github.com/nefarius/ViGEmBus/releases). Review the driver before installing. The vgamepad package may offer an older bundled installer if detection fails. Avoid downgrading a working driver.
-2. Extract the ZIP and double-click **Start.bat**. This installs Python packages in a local .venv. Allow network access on private networks only. Keep the console open.
+1. Use 64-bit Python 3.11–3.14. The launcher prefers 3.12. If needed, run `winget install --exact --id Python.Python.3.12 --scope user` in PowerShell and reopen PowerShell. Controller mode requires the retired [ViGEmBus driver](https://github.com/nefarius/ViGEmBus/releases). Review the driver before installing. The vgamepad package may offer an older bundled installer if detection fails. Avoid downgrading a working driver.
+2. Extract the ZIP and double-click **Start.bat**. This installs Python packages in a local .venv. Allow network access on private networks only. Keep the console open. To test pairing and screen streaming without installing vgamepad or its driver, run `.\Start.bat --demo` from PowerShell in this folder.
 3. On the Deck, enter the PC's LAN IPv4 address and session code. Use **Steam + X** for the keyboard. If several addresses appear, check the active Ethernet or Wi-Fi adapter in `ipconfig`. Allow local network access if prompted.
 4. Tap **Connect** before launching your game. On Windows, press Win+R, enter `joy.cpl`, and check the Xbox controller's **Properties**. Close the Deck's input tester first. Check your game's rules for virtual controllers.
 5. Launch the game on the PC. Press Ctrl+C in the host console when finished. Restarting the host creates a fresh pairing code.
